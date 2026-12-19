@@ -462,6 +462,17 @@ bool goblinsDLL(const char *path) {
                 ok &= scenario != GoblinsScenario::NativeDepths || badgeIndex < baseIndex;
             }
         }
+        if (layer == 1) {
+            // Both layers have published points. Switch within the refresh interval
+            // without changing the raw tile, view or player generation.
+            for (uint8_t underground: {0, 1}) {
+                put(view.data(), 0x30, underground);
+                gData.update();
+                const auto switched = gData.snapshot();
+                ok &= switched.valid && std::count_if(switched.decorations.begin(), switched.decorations.end(),
+                                                      [underground](const auto &m) { return m.runtimeIcon && m.maps == (1u << underground); }) == 3;
+            }
+        }
         gData.setShowOthers(false);
         ++generation;
         gData.update();

@@ -294,13 +294,17 @@ void Data::update() {
         read(camera + 0x10, next.camera);
     if (!std::isfinite(next.camera.yawCos) || !std::isfinite(next.camera.yawSin))
         next.camera = {};
+    // MapForGoblins publishes separate snapshots per layer, even for the same raw tile.
+    auto sameMarkerContext = [&](const ERMapState &state) {
+        return state.generation == next.state.generation && state.viewModel == next.state.viewModel && state.rawMapId == next.state.rawMapId && state.mapId == next.state.mapId &&
+               state.underground == next.state.underground;
+    };
     auto publish = [&] {
         readPlayerMarkers(next.state.viewModel, next.playerMarkers);
         if (showOthers)
             readMemoMarkers(next.state.viewModel, next.memoMarkers);
         ERMapState after{};
-        if (!nativeApi->readMapState(&after) || after.generation != next.state.generation || after.viewModel != next.state.viewModel || after.rawMapId != next.state.rawMapId ||
-            after.mapId != next.state.mapId || after.underground != next.state.underground) {
+        if (!nativeApi->readMapState(&after) || !sameMarkerContext(after)) {
             next.valid = false;
             next.state.deathValid = false;
             next.decorations = {};
@@ -314,8 +318,7 @@ void Data::update() {
     bool cached = false;
     {
         std::lock_guard lock(mutex_);
-        if (GetTickCount64() < markerRefresh_ && collectedOthers_ == showOthers && snapshot_.valid && snapshot_.state.generation == next.state.generation &&
-            snapshot_.state.rawMapId == next.state.rawMapId && snapshot_.state.viewModel == next.state.viewModel) {
+        if (GetTickCount64() < markerRefresh_ && collectedOthers_ == showOthers && snapshot_.valid && sameMarkerContext(snapshot_.state)) {
             next.roundtable = snapshot_.roundtable;
             next.homeIcon = snapshot_.homeIcon;
             next.decorations = snapshot_.decorations;
